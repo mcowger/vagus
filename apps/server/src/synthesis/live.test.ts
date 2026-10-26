@@ -50,7 +50,6 @@ Hubble astronomers confirmed atmospheric composition measurements of WASP-96b us
 				modelName,
 				systemPrompt,
 				prompt,
-				temperature: 0.2,
 			});
 
 			expect(result.text).toBeTruthy();
@@ -92,7 +91,6 @@ Citations: art_1, art_2`;
 				modelName,
 				systemPrompt,
 				prompt,
-				temperature: 0.2,
 			});
 
 			expect(result.text).toBeTruthy();

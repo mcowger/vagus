@@ -23,6 +23,9 @@ test("callLlmCompletion sends a selected thinking effort", async () => {
 
 		const requestBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body));
 		expect(requestBody.reasoning_effort).toBe("high");
+		expect(requestBody).not.toHaveProperty("temperature");
+		expect(requestBody).not.toHaveProperty("max_tokens");
+		expect(requestBody).not.toHaveProperty("max_completion_tokens");
 	} finally {
 		fetchSpy.mockRestore();
 	}

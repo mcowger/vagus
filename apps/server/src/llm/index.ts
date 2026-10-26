@@ -23,7 +23,6 @@ export interface LlmCallOptions {
 	modelName?: string;
 	prompt: string;
 	systemPrompt?: string;
-	temperature?: number;
 	thinkingEffort?: string | null;
 }
 
@@ -34,7 +33,6 @@ export async function callLlmCompletion(options: LlmCallOptions): Promise<LlmCom
 		modelName = process.env.TESTING_LLM_MODEL || "gpt-4o-mini",
 		prompt,
 		systemPrompt,
-		temperature = 0.3,
 		thinkingEffort,
 	} = options;
 
@@ -65,7 +63,6 @@ export async function callLlmCompletion(options: LlmCallOptions): Promise<LlmCom
 			body: JSON.stringify({
 				model: modelName,
 				messages,
-				temperature,
 				...(thinkingEffort && thinkingEffort !== "Default"
 					? { reasoning_effort: thinkingEffort }
 					: {}),

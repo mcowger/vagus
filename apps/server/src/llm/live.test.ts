@@ -29,7 +29,6 @@ describe("Live LLM Integration Test", () => {
 				apiKey,
 				modelName,
 				prompt: "What is 2 + 2? Answer with just the digit.",
-				temperature: 0.0,
 			});
 
 			expect(result.text).toBeTruthy();
@@ -58,7 +57,6 @@ describe("Live LLM Integration Test", () => {
 				systemPrompt:
 					"You are a news digest generator. Summarize the key event into a single concise sentence.",
 				prompt: `Summarize this news article excerpt into 1 sentence:\n${articleExcerpt}`,
-				temperature: 0.2,
 			});
 
 			expect(result.text).toBeTruthy();
@@ -79,7 +77,6 @@ describe("Live LLM Integration Test", () => {
 				apiKey,
 				modelName,
 				prompt,
-				temperature: 0.1,
 			});
 
 			expect(result.text).toBeTruthy();
