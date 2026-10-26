@@ -16,6 +16,7 @@ import * as m0014 from "./migrations/0014_m11_article_eligibility";
 import * as m0015 from "./migrations/0015_m11_topic_clustering";
 import * as m0016 from "./migrations/0016_m12_profile_scheduling";
 import * as m0017 from "./migrations/0017_task_model_thinking_effort";
+import * as m0018 from "./migrations/0018_pushover";
 
 // Explicit in-code migration registry. We deliberately avoid filesystem
 // globbing so migrations resolve deterministically under Bun bundling. Add new
@@ -38,6 +39,7 @@ const migrations: Record<string, Migration> = {
 	"0015_m11_topic_clustering": m0015,
 	"0016_m12_profile_scheduling": m0016,
 	"0017_task_model_thinking_effort": m0017,
+	"0018_pushover": m0018,
 };
 
 class StaticMigrationProvider implements MigrationProvider {

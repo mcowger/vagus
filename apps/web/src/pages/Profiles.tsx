@@ -118,6 +118,8 @@ export const Profiles: React.FC = () => {
 	const [scheduleCron, setScheduleCron] = useState<string>("0 9 * * *");
 	const [scheduleTimezone, setScheduleTimezone] = useState<string>("America/Los_Angeles");
 	const [ntfyTopic, setNtfyTopic] = useState("");
+	const [pushoverUserKey, setPushoverUserKey] = useState("");
+	const [pushoverAppToken, setPushoverAppToken] = useState("");
 
 	const [saveSuccess, setSaveSuccess] = useState("");
 	const [generateFeedback, setGenerateFeedback] = useState<{
@@ -171,6 +173,8 @@ export const Profiles: React.FC = () => {
 			setScheduleCron(p.schedule_cron || "0 9 * * *");
 			setScheduleTimezone(p.schedule_timezone || "America/Los_Angeles");
 			setNtfyTopic(p.ntfy_topic || "");
+			setPushoverUserKey(p.pushover_user_key || "");
+			setPushoverAppToken(p.pushover_app_token || "");
 		}
 	}, [profileQuery.data, activeProfile]);
 
@@ -193,6 +197,8 @@ export const Profiles: React.FC = () => {
 			schedule_cron: scheduleCron.trim() || "0 9 * * *",
 			schedule_timezone: scheduleTimezone.trim() || "America/Los_Angeles",
 			ntfy_topic: ntfyTopic.trim() || null,
+			pushover_user_key: pushoverUserKey.trim() || null,
+			pushover_app_token: pushoverAppToken.trim() || null,
 		});
 	};
 
@@ -347,8 +353,8 @@ export const Profiles: React.FC = () => {
 				{/* Identity & Push Notification */}
 				<Card>
 					<CardHeader>
-						<CardTitle className="text-lg">Profile Identity & Push Topic</CardTitle>
-						<CardDescription>Name your profile and configure your ntfy.sh topic</CardDescription>
+						<CardTitle className="text-lg">Profile Identity & Push Notifications</CardTitle>
+						<CardDescription>Configure ntfy, Pushover, or both for this profile.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<div className="grid gap-4 md:grid-cols-2">
@@ -376,6 +382,32 @@ export const Profiles: React.FC = () => {
 								</p>
 							</div>
 						</div>
+						<div className="grid gap-4 md:grid-cols-2">
+							<div className="space-y-2">
+								<Label htmlFor="pushoverUserKey">Pushover user key</Label>
+								<Input
+									id="pushoverUserKey"
+									type="password"
+									autoComplete="off"
+									value={pushoverUserKey}
+									onChange={(e) => setPushoverUserKey(e.target.value)}
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="pushoverAppToken">Pushover application API token</Label>
+								<Input
+									id="pushoverAppToken"
+									type="password"
+									autoComplete="off"
+									value={pushoverAppToken}
+									onChange={(e) => setPushoverAppToken(e.target.value)}
+								/>
+							</div>
+						</div>
+						<p className="text-xs text-slate-500">
+							Both Pushover fields are required to send notifications. Clear either to disable
+							Pushover.
+						</p>
 					</CardContent>
 				</Card>
 

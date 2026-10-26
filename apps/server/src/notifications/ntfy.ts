@@ -1,4 +1,5 @@
 import type { Kysely } from "kysely";
+import { Pushover } from "pushover-sdk";
 import type { Database } from "../db/schema";
 
 /**
@@ -42,13 +43,14 @@ export interface SendNotificationResult {
 }
 
 /**
- * Sends a debounced ntfy push notification for a generated digest to the user's configured topic.
+ * Sends a debounced push notification for a generated digest.
  */
 export async function sendDigestNotification(
 	db: Kysely<Database>,
 	digestId: number,
 	userId: string,
 	customTitle?: string,
+	provider: "ntfy" | "pushover" = "ntfy",
 ): Promise<SendNotificationResult> {
 	// 1. Fetch digest details for notification body
 	const digest = await db
@@ -88,7 +90,25 @@ export async function sendDigestNotification(
 		}
 	}
 
-	if (!topic) {
+	let pushoverUser = "";
+	let pushoverToken = "";
+	if (provider === "pushover") {
+		let query = db
+			.selectFrom("interest_profile")
+			.select(["pushover_user_key", "pushover_app_token"])
+			.where("user_id", "=", userId);
+		if (digest.profile_id) query = query.where("id", "=", digest.profile_id);
+		else
+			query = query
+				.where("pushover_user_key", "is not", null)
+				.where("pushover_app_token", "is not", null);
+		const profile = await query.executeTakeFirst();
+		pushoverUser = profile?.pushover_user_key?.trim() || "";
+		pushoverToken = profile?.pushover_app_token?.trim() || "";
+		if (!pushoverUser || !pushoverToken)
+			return { sent: false, skipped: true, reason: "No Pushover credentials configured" };
+		topic = "pushover";
+	} else if (!topic) {
 		return { sent: false, skipped: true, reason: "No ntfy_topic configured" };
 	}
 
@@ -98,6 +118,7 @@ export async function sendDigestNotification(
 		.select("id")
 		.where("user_id", "=", userId)
 		.where("digest_id", "=", digestId)
+		.where("provider", "=", provider)
 		.where("status", "=", "sent")
 		.executeTakeFirst();
 
@@ -175,9 +196,20 @@ export async function sendDigestNotification(
 		bodyText = bodyText.slice(0, maxChars - 3).trim() + "...";
 	}
 	const cleanBaseUrl = baseUrl.replace(/\/+$/, "");
-	const cleanTopic = topic.replace(/^\/+/, "");
+	const cleanTopic = topic!.replace(/^\/+/, "");
 	const cleanAppBaseUrl = appBaseUrl.replace(/\/+$/, "");
 
+	if (provider === "pushover") {
+		// Pushover limits messages to 1024 UTF-8 bytes.
+		const encoder = new TextEncoder();
+		let bytes = 0;
+		bodyText = Array.from(bodyText)
+			.filter((character) => {
+				bytes += encoder.encode(character).length;
+				return bytes <= 1024;
+			})
+			.join("");
+	}
 	const rawTitle = customTitle || "New Intelligence Digest";
 	const title = sanitizeAsciiHeader(rawTitle);
 
@@ -186,35 +218,40 @@ export async function sendDigestNotification(
 
 	const now = new Date().toISOString();
 
-	// 5. POST to ntfy endpoint and log outcome to notification_log
+	// 5. Send the notification and log its outcome.
 	try {
-		const response = await fetch(url, {
-			method: "POST",
-			headers: {
-				Title: title,
-				Click: clickUrl,
-				Tags: "newspaper,briefing",
-			},
-			body: bodyText,
-		});
+		if (provider === "pushover") {
+			await new Pushover({ token: pushoverToken, user: pushoverUser }).sendMessage({
+				title: Array.from(rawTitle).slice(0, 250).join(""),
+				message: bodyText,
+				url: clickUrl,
+			});
+		} else {
+			const response = await fetch(url, {
+				method: "POST",
+				headers: { Title: title, Click: clickUrl, Tags: "newspaper,briefing" },
+				body: bodyText,
+			});
 
-		if (!response.ok) {
-			const errorText = await response.text().catch(() => "");
-			const errMsg = `HTTP ${response.status}${errorText ? `: ${errorText}` : ""}`;
+			if (!response.ok) {
+				const errorText = await response.text().catch(() => "");
+				const errMsg = `HTTP ${response.status}${errorText ? `: ${errorText}` : ""}`;
 
-			await db
-				.insertInto("notification_log")
-				.values({
-					user_id: userId,
-					digest_id: digestId,
-					topic,
-					status: "failed",
-					error: errMsg,
-					sent_at: now,
-				})
-				.execute();
+				await db
+					.insertInto("notification_log")
+					.values({
+						user_id: userId,
+						digest_id: digestId,
+						topic: topic!,
+						provider,
+						status: "failed",
+						error: errMsg,
+						sent_at: now,
+					})
+					.execute();
 
-			return { sent: false, skipped: false, error: errMsg };
+				return { sent: false, skipped: false, error: errMsg };
+			}
 		}
 
 		await db
@@ -222,7 +259,8 @@ export async function sendDigestNotification(
 			.values({
 				user_id: userId,
 				digest_id: digestId,
-				topic,
+				topic: topic!,
+				provider,
 				status: "sent",
 				error: null,
 				sent_at: now,
@@ -231,14 +269,16 @@ export async function sendDigestNotification(
 
 		return { sent: true, skipped: false };
 	} catch (err: any) {
-		const errMsg = err?.message || String(err);
+		const errMsg =
+			provider === "pushover" ? "Pushover request failed" : err?.message || String(err);
 
 		await db
 			.insertInto("notification_log")
 			.values({
 				user_id: userId,
 				digest_id: digestId,
-				topic,
+				topic: topic!,
+				provider,
 				status: "failed",
 				error: errMsg,
 				sent_at: now,

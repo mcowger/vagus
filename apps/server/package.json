@@ -17,6 +17,7 @@
 		"linkedom": "^0.18.13",
 		"@earendil-works/pi-ai": "^0.87.1",
 		"plainjob": "^0.0.14",
+		"pushover-sdk": "^0.4.1",
 		"rss-parser": "^3.13.0",
 		"zod": "^4.4.3"
 	},

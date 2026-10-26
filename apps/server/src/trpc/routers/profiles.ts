@@ -157,6 +157,8 @@ export const profilesRouter = router({
 	createProfile: protectedProcedure
 		.input(
 			z.object({
+				pushover_user_key: z.string().nullable().optional(),
+				pushover_app_token: z.string().nullable().optional(),
 				name: z.string().min(1),
 				keywords: arrayOrString.optional(),
 				topics: arrayOrString.optional(),
@@ -228,6 +230,8 @@ export const profilesRouter = router({
 					schedule_cron: input.schedule_cron ?? "0 9 * * *",
 					schedule_timezone: input.schedule_timezone ?? "America/Los_Angeles",
 					ntfy_topic: input.ntfy_topic ?? null,
+					pushover_user_key: input.pushover_user_key ?? null,
+					pushover_app_token: input.pushover_app_token ?? null,
 					profile_embedding: embedding,
 					is_default: 0,
 					created_at: now,
@@ -243,6 +247,8 @@ export const profilesRouter = router({
 		.input(
 			z.object({
 				id: z.number().optional(),
+				pushover_user_key: z.string().nullable().optional(),
+				pushover_app_token: z.string().nullable().optional(),
 				name: z.string().min(1).optional(),
 				keywords: arrayOrString.optional(),
 				topics: arrayOrString.optional(),
@@ -393,6 +399,14 @@ export const profilesRouter = router({
 					schedule_cron: scheduleCron,
 					schedule_timezone: scheduleTimezone,
 					ntfy_topic: ntfyTopic,
+					pushover_user_key:
+						input.pushover_user_key === undefined
+							? existing.pushover_user_key
+							: input.pushover_user_key,
+					pushover_app_token:
+						input.pushover_app_token === undefined
+							? existing.pushover_app_token
+							: input.pushover_app_token,
 					profile_embedding: embedding,
 					updated_at: now,
 				})

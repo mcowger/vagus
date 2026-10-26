@@ -166,6 +166,8 @@ export interface InterestProfileTable {
 	schedule_timezone: Generated<string>;
 	cursor_article_id: number | null;
 	ntfy_topic: string | null;
+	pushover_user_key: Generated<string | null>;
+	pushover_app_token: Generated<string | null>;
 	is_default: Generated<number>; // 1 = default profile
 	created_at: Timestamp;
 	updated_at: Timestamp;
@@ -252,6 +254,7 @@ export interface NotificationLogTable {
 	user_id: string;
 	digest_id: number;
 	topic: string;
+	provider: Generated<string>;
 	status: "sent" | "failed";
 	error: string | null;
 	sent_at: Timestamp;

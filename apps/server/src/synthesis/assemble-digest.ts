@@ -167,27 +167,37 @@ Summary: ${row.summary}`;
 			digestId,
 		});
 
-		// Trigger ntfy push notification for generated digest
-		try {
-			const notifResult = await sendDigestNotification(database, digestId, userId);
-			log.info("Digest notification result for assemble-digest job", {
-				jobId: job.id,
-				userId,
-				runId,
-				digestId,
-				sent: notifResult.sent,
-				skipped: notifResult.skipped,
-				reason: notifResult.reason,
-				error: notifResult.error,
-			});
-		} catch (notifErr) {
-			log.error("Failed sending digest notification", {
-				jobId: job.id,
-				userId,
-				runId,
-				digestId,
-				error: String(notifErr),
-			});
+		// Deliver each configured push channel independently.
+		for (const provider of ["ntfy", "pushover"] as const) {
+			try {
+				const notifResult = await sendDigestNotification(
+					database,
+					digestId,
+					userId,
+					undefined,
+					provider,
+				);
+				log.info("Digest notification result for assemble-digest job", {
+					jobId: job.id,
+					userId,
+					runId,
+					digestId,
+					provider,
+					sent: notifResult.sent,
+					skipped: notifResult.skipped,
+					reason: notifResult.reason,
+					error: notifResult.error,
+				});
+			} catch (notifErr) {
+				log.error("Failed sending digest notification", {
+					jobId: job.id,
+					userId,
+					runId,
+					digestId,
+					provider,
+					error: String(notifErr),
+				});
+			}
 		}
 	} catch (err) {
 		log.error("Failed assemble-digest job execution", {
