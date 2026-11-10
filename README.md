@@ -101,11 +101,11 @@ Vagus decouples global content processing from individual user profile evaluatio
 
 ---
 
-## Public Digest Reader
+## Digest reader
 
-- **Published Index**: `/digests` lists every published digest without requiring an account.
-- **Shareable Links**: Each digest has a stable public URL at `/digests/:id` (for example, `/digests/6`). Anyone with the link can read the digest and open its cited sources.
-- **Authenticated Feedback**: Reading is public; signed-in users retain the thumbs-up and thumbs-down controls that tailor their own future digests.
+- `/digests` requires sign-in and lists digests for the current user's saved profiles.
+- `/digests/:id` is available only to the owner of the digest's profile.
+- Signed-in users can use thumbs-up and thumbs-down controls to tailor their future digests.
 
 ---
 

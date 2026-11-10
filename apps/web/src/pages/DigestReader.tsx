@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { jsonrepair } from "jsonrepair";
 import { Link, useParams } from "react-router-dom";
 import { trpc } from "../trpc";
-import { useSession } from "../lib/auth-client";
+import { signIn, useSession } from "../lib/auth-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import {
@@ -144,7 +144,21 @@ function InlineFormattedText({ text }: { text: string }) {
 
 export const DigestReader: React.FC = () => {
 	const { id } = useParams<{ id?: string }>();
-	const { data: session } = useSession();
+	const { data: session, isPending: isSessionPending } = useSession();
+	const [isSigningIn, setIsSigningIn] = useState(false);
+	const { data: digestsList, isLoading: isLoadingList } = trpc.digest.list.useQuery(undefined, {
+		enabled: Boolean(session?.user),
+	});
+
+	const routeDigestId = id ? parseInt(id, 10) : undefined;
+	const activeDigestId =
+		routeDigestId ?? (digestsList && digestsList.length > 0 ? digestsList[0].id : undefined);
+
+	// Fetch a digest only after authentication; the server also enforces ownership.
+	const { data: digest, isLoading: isLoadingDigest } = trpc.digest.getById.useQuery(
+		{ id: activeDigestId as number },
+		{ enabled: Boolean(session?.user) && !!activeDigestId && !isNaN(activeDigestId) },
+	);
 
 	const [verbosityMode, setVerbosityMode] = useState<"tldr" | "deep">("deep");
 	const [showJsonModal, setShowJsonModal] = useState(false);
@@ -161,18 +175,27 @@ export const DigestReader: React.FC = () => {
 		},
 	});
 
-	const { data: digestsList, isLoading: isLoadingList } = trpc.digest.listPublic.useQuery();
-
-	const routeDigestId = id ? parseInt(id, 10) : undefined;
-	const activeDigestId =
-		routeDigestId ?? (digestsList && digestsList.length > 0 ? digestsList[0].id : undefined);
-
-	// Fetch detailed digest by id
-	const { data: digest, isLoading: isLoadingDigest } = trpc.digest.getPublicById.useQuery(
-		{ id: activeDigestId as number },
-		{ enabled: !!activeDigestId && !isNaN(activeDigestId) } as any,
-	);
-
+	if (isSessionPending) return null;
+	if (!session?.user) {
+		return (
+			<div className="flex min-h-[70vh] items-center justify-center">
+				<Button
+					type="button"
+					disabled={isSigningIn}
+					onClick={async () => {
+						setIsSigningIn(true);
+						try {
+							await signIn.social({ provider: "google", callbackURL: window.location.href });
+						} finally {
+							setIsSigningIn(false);
+						}
+					}}
+				>
+					{isSigningIn ? "Redirecting..." : "Sign in with Google"}
+				</Button>
+			</div>
+		);
+	}
 	const handleCopyJson = () => {
 		if (!digest) return;
 		navigator.clipboard.writeText(JSON.stringify(digest, null, 2));

@@ -26,70 +26,70 @@ export const Layout: React.FC = () => {
 
 	return (
 		<div className="min-h-screen w-full bg-slate-50 text-slate-900 flex flex-col">
-			<header className="border-b border-slate-200 bg-white shadow-sm">
-				<div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-					<div className="flex items-center gap-6 min-w-0">
-						<Link
-							to="/"
-							className="text-xl font-bold tracking-tight text-slate-900 hover:text-slate-700"
-						>
-							vagus
-						</Link>
-						{session?.user && (
-							<nav className="hidden xl:flex items-center gap-4 text-sm font-medium">
+			{session?.user && (
+				<header className="border-b border-slate-200 bg-white shadow-sm">
+					<div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+						<div className="flex items-center gap-6 min-w-0">
+							<Link
+								to="/"
+								className="text-xl font-bold tracking-tight text-slate-900 hover:text-slate-700"
+							>
+								vagus
+							</Link>
+							{session?.user && (
+								<nav className="hidden xl:flex items-center gap-4 text-sm font-medium">
+									{navigationItems.map(([to, label]) => (
+										<Link key={to} to={to} className="text-slate-600 hover:text-slate-900">
+											{label}
+										</Link>
+									))}
+								</nav>
+							)}
+						</div>
+						<div className="flex items-center gap-4">
+							{session?.user ? (
+								<>
+									<button
+										type="button"
+										className="xl:hidden text-sm font-medium text-slate-600 hover:text-slate-900"
+										onClick={() => setIsMobileNavOpen((isOpen) => !isOpen)}
+										aria-expanded={isMobileNavOpen}
+										aria-controls="mobile-navigation"
+									>
+										Menu
+									</button>
+									<span className="hidden xl:block text-sm text-slate-600 font-medium">
+										{session.user.email}
+									</span>
+									<Button variant="outline" size="sm" onClick={handleSignOut}>
+										Sign out
+									</Button>
+								</>
+							) : (
+								<Link to="/">
+									<Button size="sm">Sign in with Google</Button>
+								</Link>
+							)}
+						</div>
+					</div>
+					{session?.user && isMobileNavOpen && (
+						<nav id="mobile-navigation" className="xl:hidden border-t border-slate-200">
+							<div className="max-w-6xl mx-auto grid grid-cols-2 gap-x-4 gap-y-1 px-4 py-3 text-sm font-medium">
 								{navigationItems.map(([to, label]) => (
-									<Link key={to} to={to} className="text-slate-600 hover:text-slate-900">
+									<Link
+										key={to}
+										to={to}
+										className="rounded-md px-2 py-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+										onClick={() => setIsMobileNavOpen(false)}
+									>
 										{label}
 									</Link>
 								))}
-							</nav>
-						)}
-					</div>
-					<div className="flex items-center gap-4">
-						{session?.user ? (
-							<>
-								<button
-									type="button"
-									className="xl:hidden text-sm font-medium text-slate-600 hover:text-slate-900"
-									onClick={() => setIsMobileNavOpen((isOpen) => !isOpen)}
-									aria-expanded={isMobileNavOpen}
-									aria-controls="mobile-navigation"
-								>
-									Menu
-								</button>
-								<span className="hidden xl:block text-sm text-slate-600 font-medium">
-									{session.user.email}
-								</span>
-								<Button variant="outline" size="sm" onClick={handleSignOut}>
-									Sign out
-								</Button>
-							</>
-						) : (
-							<div className="flex items-center gap-2">
-								<Link to="/login">
-									<Button size="sm">Sign in</Button>
-								</Link>
 							</div>
-						)}
-					</div>
-				</div>
-				{session?.user && isMobileNavOpen && (
-					<nav id="mobile-navigation" className="xl:hidden border-t border-slate-200">
-						<div className="max-w-6xl mx-auto grid grid-cols-2 gap-x-4 gap-y-1 px-4 py-3 text-sm font-medium">
-							{navigationItems.map(([to, label]) => (
-								<Link
-									key={to}
-									to={to}
-									className="rounded-md px-2 py-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-									onClick={() => setIsMobileNavOpen(false)}
-								>
-									{label}
-								</Link>
-							))}
-						</div>
-					</nav>
-				)}
-			</header>
+						</nav>
+					)}
+				</header>
+			)}
 
 			<main className="flex-1 max-w-6xl w-full mx-auto p-6">
 				<Outlet />

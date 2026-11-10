@@ -1,25 +1,25 @@
 import { z } from "zod";
-import { publicProcedure, router } from "../trpc";
+import { protectedProcedure, router } from "../trpc";
 import { TRPCError } from "@trpc/server";
 
 export const digestRouter = router({
-	listPublic: publicProcedure.query(async ({ ctx }) => {
-		const digests = await ctx.db
+	list: protectedProcedure.query(async ({ ctx }) => {
+		return ctx.db
 			.selectFrom("digest as d")
-			.leftJoin("interest_profile as p", "p.id", "d.profile_id")
+			.innerJoin("interest_profile as p", "p.id", "d.profile_id")
 			.select(["d.id", "d.run_id", "d.created_at", "p.name as profile_name"])
+			.where("p.user_id", "=", ctx.user.id)
+			.where("d.user_id", "=", ctx.user.id)
 			.orderBy("d.created_at", "desc")
 			.execute();
-
-		return digests;
 	}),
 
-	getPublicById: publicProcedure
+	getById: protectedProcedure
 		.input(z.object({ id: z.number().int() }))
 		.query(async ({ ctx, input }) => {
 			const digest = await ctx.db
 				.selectFrom("digest as d")
-				.leftJoin("interest_profile as p", "p.id", "d.profile_id")
+				.innerJoin("interest_profile as p", "p.id", "d.profile_id")
 				.select([
 					"d.id",
 					"d.run_id",
@@ -30,6 +30,8 @@ export const digestRouter = router({
 					"p.name as profile_name",
 				])
 				.where("d.id", "=", input.id)
+				.where("p.user_id", "=", ctx.user.id)
+				.where("d.user_id", "=", ctx.user.id)
 				.executeTakeFirst();
 
 			if (!digest) {
