@@ -143,7 +143,7 @@ hand-rolled cron loop. Manual trigger enqueues the same run-start job.
 
 - **DB-first**: providers/models, embedding provider, sources, schedules, thresholds,
   prompts, ntfy config all stored in SQLite and edited live in the admin UI.
-- **Bootstrap env only**: `BETTER_AUTH_SECRET`, port, DB path, `NODE_ENV`.
+- **Bootstrap env only**: `BETTER_AUTH_SECRET`, port, DB path, `NODE_ENV`, `DATA_RETENTION_DAYS` (default 30).
 - **Provider/embedding API keys: stored plaintext in the DB, no at-rest encryption**
   (risk explicitly accepted by the owner; **do not add an encryption key**). BetterAuth
   user API keys remain hashed by BetterAuth as usual.

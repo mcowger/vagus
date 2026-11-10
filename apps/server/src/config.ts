@@ -19,6 +19,7 @@ export interface Config {
 	port: number;
 	betterAuthSecret: string;
 	nodeEnv: string;
+	dataRetentionDays: number;
 }
 
 const DEV_DEFAULT_SECRET = "dev-insecure-secret-change-me-0123456789";
@@ -43,12 +44,14 @@ export function validateConfig(
 	}
 
 	const betterAuthSecret = rawSecret ?? DEV_DEFAULT_SECRET;
+	const retentionDays = Number.parseInt(env.DATA_RETENTION_DAYS ?? "", 10);
 
 	return {
 		dbPath: env.DB_PATH ?? "./data/vagus.db",
 		port: parsePort(env.PORT, 4300, argv),
 		betterAuthSecret,
 		nodeEnv,
+		dataRetentionDays: Number.isFinite(retentionDays) && retentionDays > 0 ? retentionDays : 30,
 	};
 }
 

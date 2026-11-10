@@ -9,6 +9,7 @@ import { config } from "./config";
 import { devLogin, isDevAuthEnabled } from "./dev-auth";
 import { db } from "./db/connection";
 import { migrateToLatest } from "./db/migrate";
+import { pruneOldData } from "./retention";
 import { log, requestLogger } from "./log";
 import { queue, startWorker, stopWorker } from "./queue";
 import { startScheduler, stopScheduler } from "./scheduler";
@@ -172,6 +173,19 @@ async function main(): Promise<void> {
 	log.info("worker started");
 	await startScheduler(db.kysely, queue);
 
+	// Daily at 3am Pacific, outside the pipeline's run times.
+	const retentionCron = Bun.cron(
+		"0 3 * * *",
+		async () => {
+			try {
+				await pruneOldData(db, config.dataRetentionDays);
+			} catch (err) {
+				log.error("Failed to prune old data", { error: String(err) });
+			}
+		},
+		{ tz: "America/Los_Angeles" },
+	);
+
 	// --- Graceful shutdown (TECHNICAL_DESIGN §2) --------------------------
 	let shuttingDown = false;
 	const shutdown = async (signal: string): Promise<void> => {
@@ -180,6 +194,7 @@ async function main(): Promise<void> {
 		log.info("shutting down", { signal });
 		await server.stop(); // stop accepting new connections
 		stopScheduler();
+		retentionCron.stop();
 		await stopWorker(); // drain in-flight jobs
 		db.close();
 		log.info("shutdown complete");

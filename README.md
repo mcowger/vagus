@@ -101,6 +101,14 @@ Vagus decouples global content processing from individual user profile evaluatio
 
 ---
 
+## Data retention
+
+Every day at 3am Pacific the server deletes pipeline data older than `DATA_RETENTION_DAYS` (default `30`), then runs `VACUUM` to shrink the database file. Deleting a run also deletes its stages, clusters, digests, citations, and notification log. Articles (with their embeddings) and LLM usage rows are aged out by their own `created_at`.
+
+Settings, providers, task models, sources, profiles, users, and feedback are never deleted. `processed_key` is kept too, so feeds don't re-ingest items that were already processed.
+
+---
+
 ## Digest reader
 
 - `/digests` requires sign-in and lists digests for the current user's saved profiles.
