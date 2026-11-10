@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { jsonrepair } from "jsonrepair";
 import { Link, useParams } from "react-router-dom";
 import { trpc } from "../trpc";
@@ -22,6 +22,7 @@ import {
 	ThumbsDown,
 	Compass,
 	History,
+	Menu,
 } from "lucide-react";
 
 function getDomainFromUrl(url?: string | null): string {
@@ -163,6 +164,21 @@ export const DigestReader: React.FC = () => {
 	const [verbosityMode, setVerbosityMode] = useState<"tldr" | "deep">("deep");
 	const [showJsonModal, setShowJsonModal] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const [isDigestMenuOpen, setIsDigestMenuOpen] = useState(false);
+
+	useEffect(() => {
+		if (!isDigestMenuOpen) return;
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setIsDigestMenuOpen(false);
+		};
+		const previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+		window.addEventListener("keydown", onKeyDown);
+		return () => {
+			document.body.style.overflow = previousOverflow;
+			window.removeEventListener("keydown", onKeyDown);
+		};
+	}, [isDigestMenuOpen]);
 
 	const utils = trpc.useUtils();
 	const feedbackQuery = trpc.feedback.getFeedbackStats.useQuery(undefined, {
@@ -223,6 +239,62 @@ export const DigestReader: React.FC = () => {
 			.filter((s) => s.length > 5);
 	};
 
+	const renderDigestList = (listClassName: string) =>
+		isLoadingList ? (
+			<div className="p-4 bg-white rounded-lg border border-slate-200 text-sm text-slate-500 animate-pulse">
+				Loading digests...
+			</div>
+		) : !digestsList || digestsList.length === 0 ? (
+			<div className="p-4 bg-white rounded-lg border border-slate-200 text-sm text-slate-500 text-center">
+				No digests generated yet.
+			</div>
+		) : (
+			<div className={`space-y-2 ${listClassName}`}>
+				{digestsList.map((d) => {
+					const isSelected = d.id === activeDigestId;
+					const createdDate = new Date(d.created_at).toLocaleDateString("en-US", {
+						month: "short",
+						day: "numeric",
+						year: "numeric",
+						hour: "2-digit",
+						minute: "2-digit",
+					});
+
+					return (
+						<Link
+							key={d.id}
+							to={`/digests/${d.id}`}
+							onClick={() => setIsDigestMenuOpen(false)}
+							aria-current={isSelected ? "page" : undefined}
+							className={`block w-full text-left p-3 rounded-lg border transition-all ${
+								isSelected
+									? "border-indigo-500 bg-indigo-50/60 shadow-sm"
+									: "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300"
+							}`}
+						>
+							<div className="flex items-start justify-between gap-2">
+								<span className="min-w-0 break-words text-sm font-semibold text-indigo-700">
+									{d.name}
+								</span>
+								<span className="shrink-0 text-[10px] text-slate-400 font-mono">
+									Run #{d.run_id}
+								</span>
+							</div>
+							<div className="mt-1">
+								<span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100/80 text-indigo-800 border border-indigo-200/60 inline-block mb-1">
+									{d.profile_name || "General News"}
+								</span>
+							</div>
+							<div className="flex items-center gap-1 text-[11px] text-slate-400 mt-2">
+								<Clock className="h-3 w-3" />
+								<span>{createdDate}</span>
+							</div>
+						</Link>
+					);
+				})}
+			</div>
+		);
+
 	return (
 		<div className="space-y-6">
 			{/* Top Header & Toolbar */}
@@ -279,10 +351,32 @@ export const DigestReader: React.FC = () => {
 				)}
 			</div>
 
+			{/* Mobile Digest Picker */}
+			<button
+				type="button"
+				onClick={() => setIsDigestMenuOpen(true)}
+				aria-haspopup="dialog"
+				aria-expanded={isDigestMenuOpen}
+				className="lg:hidden flex w-full items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-white text-left shadow-sm"
+			>
+				<span className="flex min-w-0 items-center gap-3">
+					<Menu className="h-5 w-5 shrink-0 text-indigo-600" />
+					<span className="min-w-0">
+						<span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+							Published Digests · {digestsList?.length || 0}
+						</span>
+						<span className="block truncate text-sm font-semibold text-slate-900">
+							{digest?.name ?? "Choose a digest"}
+						</span>
+					</span>
+				</span>
+				<ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+			</button>
+
 			{/* Main Grid: Sidebar Digest List + Active Digest Content */}
 			<div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-				{/* Left Sidebar: Digest Selector List */}
-				<div className="lg:col-span-1 space-y-3">
+				{/* Left Sidebar: Digest Selector List (desktop) */}
+				<div className="hidden lg:block lg:col-span-1 space-y-3">
 					<div className="flex items-center justify-between px-1">
 						<span className="text-xs font-bold uppercase tracking-wider text-slate-500">
 							Published Digests
@@ -291,59 +385,7 @@ export const DigestReader: React.FC = () => {
 							{digestsList?.length || 0} total
 						</span>
 					</div>
-
-					{isLoadingList ? (
-						<div className="p-4 bg-white rounded-lg border border-slate-200 text-sm text-slate-500 animate-pulse">
-							Loading digests...
-						</div>
-					) : !digestsList || digestsList.length === 0 ? (
-						<div className="p-4 bg-white rounded-lg border border-slate-200 text-sm text-slate-500 text-center">
-							No digests generated yet.
-						</div>
-					) : (
-						<div className="space-y-2 max-h-[70vh] overflow-y-auto pr-1">
-							{digestsList.map((d) => {
-								const isSelected = d.id === activeDigestId;
-								const createdDate = new Date(d.created_at).toLocaleDateString("en-US", {
-									month: "short",
-									day: "numeric",
-									year: "numeric",
-									hour: "2-digit",
-									minute: "2-digit",
-								});
-
-								return (
-									<Link
-										key={d.id}
-										to={`/digests/${d.id}`}
-										className={`block w-full text-left p-3 rounded-lg border transition-all ${
-											isSelected
-												? "border-indigo-500 bg-indigo-50/60 shadow-sm"
-												: "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300"
-										}`}
-									>
-										<div className="flex items-start justify-between gap-2">
-											<span className="min-w-0 break-words text-sm font-semibold text-indigo-700">
-												{d.name}
-											</span>
-											<span className="shrink-0 text-[10px] text-slate-400 font-mono">
-												Run #{d.run_id}
-											</span>
-										</div>
-										<div className="mt-1">
-											<span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100/80 text-indigo-800 border border-indigo-200/60 inline-block mb-1">
-												{d.profile_name || "General News"}
-											</span>
-										</div>
-										<div className="flex items-center gap-1 text-[11px] text-slate-400 mt-2">
-											<Clock className="h-3 w-3" />
-											<span>{createdDate}</span>
-										</div>
-									</Link>
-								);
-							})}
-						</div>
-					)}
+					{renderDigestList("max-h-[70vh] overflow-y-auto pr-1")}
 				</div>
 
 				{/* Right Main Panel: Digest Detailed View */}
@@ -635,6 +677,41 @@ export const DigestReader: React.FC = () => {
 					)}
 				</div>
 			</div>
+
+			{/* Mobile Digest Drawer */}
+			{isDigestMenuOpen && (
+				<div
+					className="fixed inset-0 z-50 lg:hidden"
+					role="dialog"
+					aria-modal="true"
+					aria-label="Published digests"
+				>
+					<button
+						type="button"
+						aria-label="Close digest list"
+						onClick={() => setIsDigestMenuOpen(false)}
+						className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+					/>
+					<div className="absolute inset-y-0 left-0 flex w-[85vw] max-w-sm flex-col bg-slate-50 shadow-2xl animate-in slide-in-from-left duration-200">
+						<div className="flex items-center justify-between gap-2 p-4 border-b border-slate-200 bg-white">
+							<div className="flex items-center gap-2">
+								<BookOpen className="h-5 w-5 text-indigo-600" />
+								<span className="font-bold text-slate-900">Published Digests</span>
+								<span className="text-xs font-mono text-slate-400">{digestsList?.length || 0}</span>
+							</div>
+							<button
+								type="button"
+								aria-label="Close digest list"
+								onClick={() => setIsDigestMenuOpen(false)}
+								className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
+							>
+								<X className="h-5 w-5" />
+							</button>
+						</div>
+						<div className="flex-1 overflow-y-auto p-3">{renderDigestList("")}</div>
+					</div>
+				</div>
+			)}
 
 			{/* Export JSON Modal */}
 			{showJsonModal && digest && (
