@@ -41,20 +41,16 @@ export async function processClusterRunJob(
 			.where("key", "in", [
 				"clustering_similarity_threshold",
 				"clustering_llm_merge_enabled",
-				"clustering_topic_subcluster_threshold",
-				"clustering_topic_validation_max_buckets",
+				"clustering_llm_merge_min_similarity",
+				"clustering_llm_merge_max_candidates",
 			])
 			.execute();
 		const setting = new Map(settings.map((row) => [row.key, row.value]));
 		await clusterRunArticles(db, runId, {
 			threshold: Number(setting.get("clustering_similarity_threshold") ?? 0.8),
 			llmMergeEnabled: setting.get("clustering_llm_merge_enabled") !== "false",
-			topicSubclusterThreshold: Number(
-				setting.get("clustering_topic_subcluster_threshold") ?? 0.65,
-			),
-			topicValidationMaxBuckets: Number(
-				setting.get("clustering_topic_validation_max_buckets") ?? 20,
-			),
+			mergeMinSimilarity: Number(setting.get("clustering_llm_merge_min_similarity") ?? 0.45),
+			mergeMaxCandidates: Number(setting.get("clustering_llm_merge_max_candidates") ?? 12),
 		});
 		log.info("Completed cluster-run job", { jobId: job.id, runId });
 	} catch (err) {

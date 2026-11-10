@@ -104,6 +104,7 @@ export const providersRouter = router({
 					id: String(item.id || item.name),
 					name: item.name || item.id,
 					modality: item.architecture?.modality || item.modality || null,
+					type: typeof item.type === "string" ? item.type : null,
 					inputModalities: item.architecture?.input_modalities || item.input_modalities || [],
 					outputModalities: item.architecture?.output_modalities || item.output_modalities || [],
 				}));

@@ -94,6 +94,9 @@ curl -c cookies.txt -X POST "http://localhost:$(bun run port)/dev/login" \
 - **Pipeline Stage Cascade (`coordinator.ts`)**:
   - Pipeline execution auto-cascades through all 8 stages (`fetch` → `dedup` → `embed` → `cluster` → `score` → `synthesize` → `format` → `notify`).
   - Stage execution queries all active users from the `user` table and auto-provisions default user profiles when missing.
+- **Story Clustering (`clustering/index.ts`)**:
+  - Near-duplicates group at `clustering_similarity_threshold`; groups then merge when centroids are close or share 2+ dominant title names. Merges below the threshold need a yes from the `event_identity_merge` **decision model** (TypeSafe Jev via `@typesafe-ai/sdk`, `llm/decision.ts`, probability ≥ 0.8).
+  - `event_identity_merge` must be assigned a Jev model (e.g. `jev-1.14` on Plexus); its provider `baseUrl` may end in `/v1`.
 - **Broad Curator Mode & Dynamic Embeddings**:
   - Leaving user interest criteria empty defaults scoring to **Broad Curator Mode** (baseline score `0.50`), ensuring items qualify for downstream synthesis.
   - Profile vectors automatically re-embed using `getEmbedder(db)` whenever vector dimension mismatches (e.g., 128d mock vs 1536d OpenAI) are detected.

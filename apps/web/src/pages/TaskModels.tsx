@@ -28,10 +28,10 @@ const PIPELINE_TASKS: PipelineTask[] = [
 	},
 	{
 		id: "event_identity_merge",
-		title: "Broad Topic Validation",
+		title: "Story Merge Validation",
 		description:
-			"Validates whether related coverage belongs in one reader-facing ongoing story, rather than a broad category or entity.",
-		defaultModel: "gpt-4o-mini",
+			"Confirms whether two groups of related coverage report the same news story before they are merged into one cluster.",
+		defaultModel: "jev-latest",
 	},
 	{
 		id: "stage_b_synthesis",
@@ -54,6 +54,7 @@ interface ProviderModelItem {
 	id: string;
 	name: string;
 	modality: string | null;
+	type: string | null;
 	inputModalities: string[];
 	outputModalities: string[];
 }
@@ -95,22 +96,29 @@ function TaskRow({
 	);
 	const thinkingEfforts = thinkingEffortsQuery.data || ["Default"];
 
-	// Filter fetched models based on task modality (embedding vs completion)
+	// Filter fetched models by what the task needs: embeddings, yes/no decisions, or text
+	const modelKind =
+		task.id === "article_embedding"
+			? "embedding"
+			: task.id === "event_identity_merge"
+				? "decision"
+				: "text";
 	const filteredModels = useMemo(() => {
 		const rawList = modelsQuery.data || [];
 		if (rawList.length === 0) return [];
-
-		const isEmbeddingTask = task.id === "article_embedding";
 
 		return (rawList as ProviderModelItem[]).filter((m: ProviderModelItem) => {
 			const isEmbed =
 				m.outputModalities.includes("embeddings") ||
 				(m.modality && m.modality.includes("embeddings")) ||
 				m.id.toLowerCase().includes("embed");
+			const isDecision = m.type === "decisions" || m.id.toLowerCase().includes("jev");
 
-			return isEmbeddingTask ? isEmbed : !isEmbed;
+			if (modelKind === "embedding") return isEmbed;
+			if (modelKind === "decision") return isDecision;
+			return !isEmbed && !isDecision;
 		});
-	}, [modelsQuery.data, task.id]);
+	}, [modelsQuery.data, modelKind]);
 
 	useEffect(() => {
 		if (existingModel) {
@@ -148,7 +156,9 @@ function TaskRow({
 	const handleProviderChange = (p: string) => {
 		setSelectedProvider(p);
 		setIsCustomInput(false);
-		if (task.id === "article_embedding") {
+		if (modelKind === "decision") {
+			setModelName("jev-latest");
+		} else if (modelKind === "embedding") {
 			if (p === "openai") setModelName("text-embedding-3-small");
 			else if (p === "ollama") setModelName("nomic-embed-text");
 			else if (p === "faux") setModelName("fake-embedder-128");
@@ -214,8 +224,7 @@ function TaskRow({
 							<option value="__custom__">⚙ Custom Model ID...</option>
 						</select>
 						<div className="text-[10px] text-slate-400 font-mono">
-							Fetched {filteredModels.length}{" "}
-							{task.id === "article_embedding" ? "embedding" : "text"} model
+							Fetched {filteredModels.length} {modelKind} model
 							{filteredModels.length > 1 ? "s" : ""} from endpoint
 						</div>
 					</div>

@@ -2,7 +2,7 @@ import type { Kysely, Selectable } from "kysely";
 import type { ArticleTable, ClusterArticleTable, ClusterTable, Database } from "../db/schema";
 import { deserializeFloat32 } from "../embeddings/types";
 import { cosineSimilarity } from "../embeddings/types";
-import { generateCompletion } from "../llm";
+import { generateDecision } from "../llm/decision";
 import { getPromptTemplates, renderPrompt } from "../prompts/defaults";
 import { getArticleEligibilitySettings, isEligibleArticle } from "../pipeline/article-eligibility";
 import { log } from "../log";
@@ -10,8 +10,8 @@ import { log } from "../log";
 export interface ClusterRunOptions {
 	threshold?: number;
 	llmMergeEnabled?: boolean;
-	topicSubclusterThreshold?: number;
-	topicValidationMaxBuckets?: number;
+	mergeMinSimilarity?: number;
+	mergeMaxCandidates?: number;
 	inputFromArticleId?: number;
 	inputThroughArticleId?: number;
 }
@@ -78,21 +78,30 @@ export function selectPrimaryArticle<
 	return sorted[0];
 }
 
-const DEFAULT_TOPIC_SUBCLUSTER_THRESHOLD = 0.65;
-const DEFAULT_TOPIC_VALIDATION_MAX_BUCKETS = 20;
+const DEFAULT_MERGE_MIN_SIMILARITY = 0.45;
+const DEFAULT_MERGE_MAX_CANDIDATES = 12;
+// Groups this close are merge candidates even without shared names.
+const STRONG_MERGE_SIMILARITY = 0.7;
+const MIN_SHARED_NAMES = 2;
+const MERGE_PROMPT_ARTICLES_PER_GROUP = 6;
+// Minimum decision-model probability that two groups report the same story.
+const MERGE_DECISION_THRESHOLD = 0.8;
 const PROFILE_CONTEXT_LOOKBACK_MS = 48 * 60 * 60 * 1000;
-const MIN_TOPIC_FREQUENCY = 3;
-const TOPIC_STOP_WORDS = new Set([
+const NAME_STOP_WORDS = new Set([
 	"after",
 	"ai",
 	"america",
 	"ap",
 	"are",
 	"bbc",
+	"ceo",
 	"china",
 	"chinese",
 	"cnn",
+	"could",
 	"deal",
+	"election",
+	"everything",
 	"exclusive",
 	"here",
 	"how",
@@ -102,7 +111,9 @@ const TOPIC_STOP_WORDS = new Set([
 	"new",
 	"news",
 	"red",
+	"results",
 	"reuters",
+	"says",
 	"the",
 	"they",
 	"today",
@@ -110,6 +121,7 @@ const TOPIC_STOP_WORDS = new Set([
 	"war",
 	"was",
 	"watch",
+	"week",
 	"what",
 	"when",
 	"why",
@@ -124,42 +136,44 @@ function articleSimilarity(
 	return computeJaccardSimilarity(tokenizeTitle(left.title), tokenizeTitle(right.title));
 }
 
-function topicTerms(article: { title: string; stage_a_bullet: string | null }): Set<string> {
-	const namedTerms = article.title.match(/\b(?:[A-Z][a-z]{2,}|[A-Z]{2,})\b/g) ?? [];
-	const terms = new Set(
-		namedTerms.map((term) => term.toLowerCase()).filter((term) => !TOPIC_STOP_WORDS.has(term)),
+function titleNames(title: string): Set<string> {
+	const names = title.match(/\b(?:[A-Z][a-z]{2,}|[A-Z]{2,})\b/g) ?? [];
+	return new Set(
+		names.map((name) => name.toLowerCase()).filter((name) => !NAME_STOP_WORDS.has(name)),
 	);
-	const normalized = `${article.title}\n${article.stage_a_bullet ?? ""}`
-		.toLowerCase()
-		.replaceAll("britain", "uk");
-	if (normalized.includes("iran") && !/(jewelry|zendaya|odyssey)/.test(normalized))
-		terms.add("iran-war");
-	if (
-		normalized.includes("prime minister") &&
-		(normalized.includes("uk") || normalized.includes("burnham"))
-	)
-		terms.add("uk-prime-minister");
-	return terms;
 }
 
-function topicPrompt<T extends { id: number; title: string; stage_a_bullet: string | null }>(
-	articles: T[],
+/** Names appearing in at least half of a group's titles (or twice, for large groups). */
+function dominantNames(group: { title: string }[]): Set<string> {
+	const counts = new Map<string, number>();
+	for (const article of group)
+		for (const name of titleNames(article.title)) counts.set(name, (counts.get(name) ?? 0) + 1);
+	return new Set(
+		[...counts]
+			.filter(([, count]) => count * 2 >= group.length || count >= 2)
+			.map(([name]) => name),
+	);
+}
+
+function centroid(group: { embedding: Float32Array | null }[]): Float32Array | null {
+	const vectors = group.flatMap((article) => (article.embedding ? [article.embedding] : []));
+	if (vectors.length === 0) return null;
+	const mean = new Float32Array(vectors[0].length);
+	for (const vector of vectors)
+		for (let index = 0; index < mean.length; index++) mean[index] += vector[index] / vectors.length;
+	return mean;
+}
+
+function mergePrompt<T extends { id: number; title: string; stage_a_bullet: string | null }>(
+	left: T[],
+	right: T[],
 ): string {
-	return articles
-		.slice(0, 12)
+	return [
+		...left.slice(0, MERGE_PROMPT_ARTICLES_PER_GROUP),
+		...right.slice(0, MERGE_PROMPT_ARTICLES_PER_GROUP),
+	]
 		.map((article) => `[art_${article.id}] ${article.title}\n${article.stage_a_bullet ?? ""}`)
 		.join("\n\n");
-}
-
-function isSameTopic(response: string): boolean {
-	try {
-		const parsed = JSON.parse(response.replace(/^```json\s*|\s*```$/g, "")) as {
-			same_topic?: unknown;
-		};
-		return parsed.same_topic === true;
-	} catch {
-		return false;
-	}
 }
 
 function semanticGroups<T extends { embedding: Float32Array | null; title: string }>(
@@ -184,10 +198,8 @@ export async function clusterRunArticles(
 ): Promise<ClusterRunResult> {
 	const threshold = options?.threshold ?? 0.8;
 	const llmMergeEnabled = options?.llmMergeEnabled ?? false;
-	const topicSubclusterThreshold =
-		options?.topicSubclusterThreshold ?? DEFAULT_TOPIC_SUBCLUSTER_THRESHOLD;
-	const topicValidationMaxBuckets =
-		options?.topicValidationMaxBuckets ?? DEFAULT_TOPIC_VALIDATION_MAX_BUCKETS;
+	const mergeMinSimilarity = options?.mergeMinSimilarity ?? DEFAULT_MERGE_MIN_SIMILARITY;
+	const mergeMaxCandidates = options?.mergeMaxCandidates ?? DEFAULT_MERGE_MAX_CANDIDATES;
 	const eligibilitySettings = await getArticleEligibilitySettings(db);
 
 	const runRow = await db.selectFrom("run").selectAll().where("id", "=", runId).executeTakeFirst();
@@ -257,67 +269,72 @@ export async function clusterRunArticles(
 		};
 	});
 
-	const frequencies = new Map<string, number>();
-	for (const article of articlesWithParsed) {
-		for (const term of topicTerms(article)) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
-	}
-	const buckets = new Map<string, typeof articlesWithParsed>();
-	for (const article of articlesWithParsed) {
-		const terms = topicTerms(article);
-		const topic =
-			terms.has("iran-war") || terms.has("uk-prime-minister")
-				? [...terms].find((term) => term === "iran-war" || term === "uk-prime-minister")
-				: [...terms]
-						.filter((term) => (frequencies.get(term) ?? 0) >= MIN_TOPIC_FREQUENCY)
-						.sort((left, right) => (frequencies.get(left) ?? 0) - (frequencies.get(right) ?? 0))[0];
-		const key = topic ?? "unbucketed";
-		const bucket = buckets.get(key) ?? [];
-		bucket.push(article);
-		buckets.set(key, bucket);
-	}
+	// Stage 1: tight groups of near-duplicate coverage.
+	let groups = semanticGroups(articlesWithParsed, threshold);
 
-	let groups: (typeof articlesWithParsed)[] = [];
-	const topicBuckets = [...buckets.entries()]
-		.filter(([key, bucket]) => key !== "unbucketed" && bucket.length > 1)
-		.sort((left, right) => right[1].length - left[1].length);
-	const validatedTopics = new Set<string>();
-	if (llmMergeEnabled) {
-		const { systemPrompt, userPromptTemplate } = await getPromptTemplates(
-			db,
-			"event_identity_merge",
-		);
-		for (const [index, [topic, bucket]] of topicBuckets
-			.slice(0, topicValidationMaxBuckets)
-			.entries()) {
-			log.info("Validating broad topic bucket", {
-				runId,
-				topic,
-				articles: bucket.length,
-				bucket: index + 1,
-			});
-			const completion = await generateCompletion(
-				"event_identity_merge",
-				renderPrompt(userPromptTemplate, { topic, articles: topicPrompt(bucket) }),
-				{ db, runId, systemPrompt },
-			);
-			const accepted = isSameTopic(completion.text);
-			log.info("Completed broad topic validation", {
-				runId,
-				topic,
-				articles: bucket.length,
-				accepted,
-			});
-			if (accepted) validatedTopics.add(topic);
+	// Stage 2: merge groups covering the same story. Coverage of one event uses varied
+	// headlines, so candidates are close centroids, or looser centroids that share several
+	// dominant names (e.g. "nvidia" + "huang"). Pairs below `threshold` need LLM confirmation.
+	const groupCentroids = groups.map(centroid);
+	const groupNames = groups.map(dominantNames);
+	const candidates: { left: number; right: number; similarity: number; shared: string[] }[] = [];
+	for (let left = 0; left < groups.length; left++) {
+		for (let right = left + 1; right < groups.length; right++) {
+			const leftCentroid = groupCentroids[left];
+			const rightCentroid = groupCentroids[right];
+			const similarity =
+				leftCentroid && rightCentroid
+					? cosineSimilarity(leftCentroid, rightCentroid)
+					: articleSimilarity(groups[left][0], groups[right][0]);
+			if (similarity < mergeMinSimilarity) continue;
+			const shared = [...groupNames[left]].filter((name) => groupNames[right].has(name));
+			if (similarity >= STRONG_MERGE_SIMILARITY || shared.length >= MIN_SHARED_NAMES)
+				candidates.push({ left, right, similarity, shared });
 		}
 	}
+	candidates.sort((a, b) => b.similarity - a.similarity);
 
-	for (const [topic, bucket] of buckets) {
-		if (validatedTopics.has(topic)) groups.push(bucket);
-		else
-			groups.push(
-				...semanticGroups(bucket, topic === "unbucketed" ? threshold : topicSubclusterThreshold),
+	const candidateCounts = new Array<number>(groups.length).fill(0);
+	const owner = groups.map((_, index) => index);
+	const findOwner = (index: number): number => {
+		while (owner[index] !== index) index = owner[index] = owner[owner[index]];
+		return index;
+	};
+	const prompts = llmMergeEnabled ? await getPromptTemplates(db, "event_identity_merge") : null;
+	let llmChecks = 0;
+	let merges = 0;
+	for (const { left, right, similarity, shared } of candidates) {
+		if (candidateCounts[left] >= mergeMaxCandidates || candidateCounts[right] >= mergeMaxCandidates)
+			continue;
+		candidateCounts[left]++;
+		candidateCounts[right]++;
+		const leftOwner = findOwner(left);
+		const rightOwner = findOwner(right);
+		if (leftOwner === rightOwner) continue;
+		let accepted = similarity >= threshold;
+		if (!accepted && prompts) {
+			llmChecks++;
+			const probability = await generateDecision(
+				"event_identity_merge",
+				{
+					question: prompts.systemPrompt,
+					state: renderPrompt(prompts.userPromptTemplate, {
+						topic: shared.join(", ") || groups[leftOwner][0].title,
+						articles: mergePrompt(groups[leftOwner], groups[rightOwner]),
+					}),
+				},
+				{ db, runId },
 			);
+			accepted = probability >= MERGE_DECISION_THRESHOLD;
+		}
+		if (!accepted) continue;
+		groups[leftOwner].push(...groups[rightOwner]);
+		groups[rightOwner] = [];
+		owner[rightOwner] = leftOwner;
+		merges++;
 	}
+	groups = groups.filter((group) => group.length > 0);
+	log.info("Merged story groups", { runId, candidates: candidates.length, llmChecks, merges });
 
 	if (runKind === "profile" || fromArticleId !== null) {
 		const fromId = fromArticleId ?? 0;

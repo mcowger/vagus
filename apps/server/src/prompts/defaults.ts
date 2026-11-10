@@ -51,11 +51,11 @@ export const PROMPT_DEFINITIONS: Record<string, PromptDefinition> = {
 		key: "event_identity_merge",
 		name: "Story Event Identity Merge",
 		stage: "Clustering",
-		description: "Determines whether coverage belongs in one reader-facing ongoing news topic.",
+		description:
+			"Yes/no question (system prompt) and article state (user prompt) for the decision model that confirms two groups of coverage report the same news story.",
 		defaultSystemPrompt:
-			"You are a news editor deciding whether coverage belongs in one reader-facing ongoing topic. Accept only coverage tied to the same ongoing event, conflict, policy agenda, or developing situation. Reject a broad category, company, country, government body, or person when the articles describe unrelated developments.",
-		defaultUserPrompt:
-			'Do these articles belong in one reader-facing ongoing topic? Respond only with JSON: {"same_topic": true} or {"same_topic": false}.\n\nTopic: {{topic}}\n\nArticles:\n{{articles}}',
+			"Do all of these articles report the same news story? Answer yes for coverage of one event and its direct developments (reactions, investigations, market impact, follow-ups). Answer no when the articles only share a broad category, company, country, government body, person, or recurring format (election results for different races, weekly sports roundups) but describe different developments.",
+		defaultUserPrompt: "Shared names: {{topic}}\n\nArticles:\n{{articles}}",
 		variables: ["topic", "articles"],
 	},
 	scoring_tiebreaker: {

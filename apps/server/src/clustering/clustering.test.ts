@@ -439,6 +439,101 @@ describe("Clustering Module & Job", () => {
 			const resStrict = await clusterRunArticles(db, 300, { threshold: 0.95 });
 			expect(resStrict.clusters.length).toBe(2);
 		});
+
+		test("Merges differently-worded coverage of one story after LLM confirmation, keeping unrelated same-company news apart", async () => {
+			const source = await db
+				.insertInto("source")
+				.values({ type: "rss", name: "Src", url: "https://example.com/rss", enabled: 1 })
+				.returningAll()
+				.executeTakeFirstOrThrow();
+			const fixtures = [
+				["Nvidia investigates CEO Jensen Huang over affair", [1, 0, 0]],
+				["Trump says FBI investigating Nvidia boss Huang", [0.77, 0.64, 0]],
+				["China rejects claims it spied on Nvidia boss Huang", [0.77, -0.64, 0]],
+				["Nvidia earnings beat expectations", [0.6, 0, 0.8]],
+			] as const;
+			const ids: number[] = [];
+			for (const [index, [title, vector]] of fixtures.entries()) {
+				const article = await db
+					.insertInto("article")
+					.values({
+						run_id: 500,
+						identity_key: `story-${index}`,
+						source_id: source.id,
+						title,
+						url: `https://example.com/story-${index}`,
+						content: `${title}. Full article body with enough text to pass eligibility filters.`,
+						publish_date: "2026-07-20T10:00:00Z",
+					})
+					.returningAll()
+					.executeTakeFirstOrThrow();
+				await db
+					.insertInto("article_embedding")
+					.values({
+						article_id: article.id,
+						embedding: serializeFloat32(new Float32Array(vector)),
+						model_name: "test",
+					})
+					.execute();
+				ids.push(article.id);
+			}
+			await db
+				.insertInto("provider_config")
+				.values({
+					provider: "test-llm",
+					api_key: "test-key",
+					enabled: 1,
+					config: JSON.stringify({ baseUrl: "https://test.invalid/v1" }),
+				})
+				.execute();
+			await db
+				.insertInto("task_model")
+				.values({ task_name: "event_identity_merge", provider: "test-llm", model_name: "m" })
+				.onConflict((conflict) =>
+					conflict.column("task_name").doUpdateSet({ provider: "test-llm", model_name: "m" }),
+				)
+				.execute();
+
+			const prompts: string[] = [];
+			const originalFetch = globalThis.fetch;
+			globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+				expect(String(url)).toBe("https://test.invalid/v1/systemone");
+				const body = JSON.parse(String(init?.body)) as { state: string };
+				prompts.push(body.state);
+				return new Response(
+					JSON.stringify({
+						model: "m",
+						answers: {
+							answer: { type: "noul", noul: body.state.includes("earnings") ? 0.1 : 0.9 },
+						},
+						usage: { input_tokens: 10, output_tokens: 1 },
+					}),
+					{ headers: { "content-type": "application/json" } },
+				);
+			}) as typeof fetch;
+			try {
+				const withoutLlm = await clusterRunArticles(db, 500);
+				expect(withoutLlm.clusters).toHaveLength(4);
+				expect(prompts).toHaveLength(0);
+
+				const result = await clusterRunArticles(db, 500, { llmMergeEnabled: true });
+				const membersByCluster = new Map<number, number[]>();
+				for (const row of result.clusterArticles)
+					membersByCluster.set(row.cluster_id, [
+						...(membersByCluster.get(row.cluster_id) ?? []),
+						row.article_id,
+					]);
+				const memberSets = [...membersByCluster.values()].map((members) =>
+					members.sort((a, b) => a - b),
+				);
+				expect(memberSets).toHaveLength(2);
+				expect(memberSets).toContainEqual([ids[0], ids[1], ids[2]]);
+				expect(memberSets).toContainEqual([ids[3]]);
+				expect(prompts.every((prompt) => !prompt.includes("earnings"))).toBe(true);
+			} finally {
+				globalThis.fetch = originalFetch;
+			}
+		});
 	});
 
 	describe("processClusterRunJob", () => {

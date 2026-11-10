@@ -19,6 +19,7 @@ import * as m0017 from "./migrations/0017_task_model_thinking_effort";
 import * as m0018 from "./migrations/0018_pushover";
 import * as m0019 from "./migrations/0019_digest_topics";
 import * as m0020 from "./migrations/0020_foreign_key_indexes";
+import * as m0021 from "./migrations/0021_story_merge_decision";
 
 // Explicit in-code migration registry. We deliberately avoid filesystem
 // globbing so migrations resolve deterministically under Bun bundling. Add new
@@ -44,6 +45,7 @@ const migrations: Record<string, Migration> = {
 	"0018_pushover": m0018,
 	"0019_digest_topics": m0019,
 	"0020_foreign_key_indexes": m0020,
+	"0021_story_merge_decision": m0021,
 };
 
 class StaticMigrationProvider implements MigrationProvider {
