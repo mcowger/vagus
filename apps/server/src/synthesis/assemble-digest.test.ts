@@ -28,6 +28,7 @@ describe("Stage C Assemble Digest Worker", () => {
 									key_takeaways: [],
 									why_it_matters: "Test significance.",
 									key_quotes: [],
+									topics: ["OpenAI", "Model benchmarks"],
 								}),
 							},
 						},
@@ -89,6 +90,24 @@ describe("Stage C Assemble Digest Worker", () => {
 			expect(res.key_takeaways).toEqual([]);
 			expect(res.why_it_matters).toBe("Key developments matching your specified interest profile.");
 			expect(res.key_quotes).toEqual([]);
+		});
+
+		test("keeps up to 10 unique, short topics", () => {
+			const res = parseDigestResult(
+				JSON.stringify({
+					key_takeaways: [],
+					why_it_matters: "Important",
+					key_quotes: [],
+					topics: [
+						"Nvidia",
+						"nvidia",
+						"",
+						"A topic so long it reads like a sentence and not a keyword",
+						...Array.from({ length: 12 }, (_, i) => `Topic ${i}`),
+					],
+				}),
+			);
+			expect(res.topics).toEqual(["Nvidia", ...Array.from({ length: 9 }, (_, i) => `Topic ${i}`)]);
 		});
 	});
 
@@ -218,6 +237,7 @@ describe("Stage C Assemble Digest Worker", () => {
 			expect(updatedDigest.executive_summary).toBe("");
 			expect(updatedDigest.key_takeaways).not.toBe("");
 			expect(JSON.parse(updatedDigest.key_takeaways)).toBeArray();
+			expect(JSON.parse(updatedDigest.topics)).toEqual(["OpenAI", "Model benchmarks"]);
 
 			const llmLogs = await db
 				.selectFrom("llm_usage")

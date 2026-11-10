@@ -32,10 +32,22 @@ export function parseDigestResult(text: string): DigestResult {
 					}))
 			: [];
 
+		const topics: string[] = [];
+		const seenTopics = new Set<string>();
+		for (const item of Array.isArray(parsed.topics) ? parsed.topics : []) {
+			const topic = sanitizeTextContent(String(item)).trim();
+			const key = topic.toLocaleLowerCase();
+			if (!topic || topic.length > 40 || seenTopics.has(key)) continue;
+			seenTopics.add(key);
+			topics.push(topic);
+			if (topics.length === 10) break;
+		}
+
 		return {
 			key_takeaways,
 			why_it_matters,
 			key_quotes,
+			topics,
 		};
 	}
 
@@ -43,6 +55,7 @@ export function parseDigestResult(text: string): DigestResult {
 		key_takeaways: [],
 		why_it_matters: "Key developments matching your specified interest profile.",
 		key_quotes: [],
+		topics: [],
 	};
 }
 
@@ -155,6 +168,7 @@ Summary: ${row.summary}`;
 				key_takeaways: JSON.stringify(digestResult.key_takeaways),
 				why_it_matters: digestResult.why_it_matters,
 				key_quotes: JSON.stringify(digestResult.key_quotes),
+				topics: JSON.stringify(digestResult.topics),
 			})
 			.where("run_id", "=", runId)
 			.where("user_id", "=", userId)

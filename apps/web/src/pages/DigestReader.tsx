@@ -25,6 +25,15 @@ import {
 	Menu,
 } from "lucide-react";
 
+// Formatted in the browser so the date matches the reader's timezone.
+function digestName(digest: { created_at: string; topics: string[] }): string {
+	const date = new Date(digest.created_at).toLocaleDateString("en-US", {
+		month: "long",
+		day: "numeric",
+	});
+	return digest.topics.length > 0 ? `${date} · ${digest.topics.join(", ")}` : date;
+}
+
 function getDomainFromUrl(url?: string | null): string {
 	if (!url) return "";
 	try {
@@ -274,7 +283,7 @@ export const DigestReader: React.FC = () => {
 						>
 							<div className="flex items-start justify-between gap-2">
 								<span className="min-w-0 break-words text-sm font-semibold text-indigo-700">
-									{d.name}
+									{digestName(d)}
 								</span>
 								<span className="shrink-0 text-[10px] text-slate-400 font-mono">
 									Run #{d.run_id}
@@ -366,7 +375,7 @@ export const DigestReader: React.FC = () => {
 							Published Digests · {digestsList?.length || 0}
 						</span>
 						<span className="block truncate text-sm font-semibold text-slate-900">
-							{digest?.name ?? "Choose a digest"}
+							{digest ? digestName(digest) : "Choose a digest"}
 						</span>
 					</span>
 				</span>
@@ -410,7 +419,7 @@ export const DigestReader: React.FC = () => {
 								<div className="min-w-0 flex-1">
 									<div className="flex items-center gap-2 flex-wrap">
 										<span className="min-w-0 max-w-full break-words text-sm font-semibold text-white">
-											{digest.name}
+											{digestName(digest)}
 										</span>
 										<span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/20">
 											{digest.profile_name || "General News"}
@@ -722,7 +731,7 @@ export const DigestReader: React.FC = () => {
 							<div className="flex min-w-0 flex-1 items-center gap-2">
 								<Code className="h-5 w-5 shrink-0 text-indigo-600" />
 								<h3 className="min-w-0 break-words font-bold text-slate-900 text-base">
-									{digest.name} - Raw JSON Export
+									{digestName(digest)} - Raw JSON Export
 								</h3>
 							</div>
 							<button

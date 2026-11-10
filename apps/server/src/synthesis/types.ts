@@ -31,6 +31,9 @@ export const DigestToolSchema = Type.Object({
 	key_quotes: Type.Array(DigestQuoteSchema, {
 		description: "Selected verbatim quotes from primary sources with citations",
 	}),
+	topics: Type.Array(Type.String(), {
+		description: "Up to 10 short topic keywords naming the digest's main subjects",
+	}),
 });
 
 export type DigestResult = Static<typeof DigestToolSchema>;

@@ -216,6 +216,7 @@ export interface DigestTable {
 	key_takeaways: Generated<string>; // JSON array string
 	why_it_matters: string;
 	key_quotes: Generated<string>; // JSON array string of { quote, citation }
+	topics: Generated<string>; // JSON array string of short topic keywords
 	created_at: Timestamp;
 }
 

@@ -34,7 +34,7 @@ function createCaller(userId?: string) {
 	});
 }
 
-test("names digests from their own cluster titles and date, including empty clusters", async () => {
+test("returns stored topics, ranks recurring title subjects for older digests, and handles empty digests", async () => {
 	const run = await db
 		.insertInto("run")
 		.values({ trigger: "manual", status: "complete", started_at: "2026-07-23T00:00:00.000Z" })
@@ -53,7 +53,7 @@ test("names digests from their own cluster titles and date, including empty clus
 		})
 		.returning("id")
 		.executeTakeFirstOrThrow();
-	const makeDigest = (created_at: string) =>
+	const makeDigest = (created_at: string, topics = "[]") =>
 		db
 			.insertInto("digest")
 			.values({
@@ -64,12 +64,17 @@ test("names digests from their own cluster titles and date, including empty clus
 				key_takeaways: "[]",
 				why_it_matters: "Context",
 				key_quotes: "[]",
+				topics,
 				created_at,
 			})
 			.returning("id")
 			.executeTakeFirstOrThrow();
-	const first = await makeDigest("2026-05-26T12:00:00.000Z");
+	const legacy = await makeDigest("2026-05-26T12:00:00.000Z");
 	const empty = await makeDigest("2026-05-27T12:00:00.000Z");
+	const assembled = await makeDigest(
+		"2026-05-28T12:00:00.000Z",
+		JSON.stringify(["Jensen Huang", "Kraków shooting"]),
+	);
 	const source = await db
 		.insertInto("source")
 		.values({
@@ -91,41 +96,51 @@ test("names digests from their own cluster titles and date, including empty clus
 		})
 		.returning("id")
 		.executeTakeFirstOrThrow();
+	const legacyTitles = [
+		"Trump floated Dana White for White House press secretary, then said he was 'only kidding'",
+		"Nvidia Board Investigates Jensen Huang Over Alleged Chinese Intelligence Link",
+		"Nvidia investigates CEO Jensen Huang over affair and suspected Chinese spy claims",
+		"Wall Street Poised to Open Higher After AI Selloff as Nvidia Slips",
+		"Trump Says AI Risks Can Be Managed, Signals Openness to Guardrails",
+	];
+	const titled = [
+		...legacyTitles.map((title) => [legacy.id, title]),
+		[assembled.id, "Unrelated Title"],
+	];
 	const clusters = await db
 		.insertInto("cluster")
-		.values([
-			{ run_id: run.id, primary_article_id: article.id },
-			{ run_id: run.id, primary_article_id: article.id },
-		])
+		.values(titled.map(() => ({ run_id: run.id, primary_article_id: article.id })))
 		.returning("id")
 		.execute();
 	await db
 		.insertInto("digest_cluster")
-		.values([
-			{
-				digest_id: first.id,
-				cluster_id: clusters[0].id,
-				title: "The Quantum Computing Breakthrough and Quantum Chips",
+		.values(
+			titled.map(([digest_id, title], index) => ({
+				digest_id: digest_id as number,
+				cluster_id: clusters[index].id,
+				title: title as string,
 				summary: "",
-			},
-			{
-				digest_id: first.id,
-				cluster_id: clusters[1].id,
-				title: "Solar Energy Storage Advances",
-				summary: "",
-			},
-		])
+			})),
+		)
 		.execute();
 	const caller = createCaller("owner");
 	const listed = await caller.digest.list();
-	expect(listed.find((digest) => digest.id === first.id)?.name).toBe(
-		"May 26 · Quantum, Computing, Breakthrough, Chips, Solar, Energy, Storage, Advances",
-	);
-	expect(listed.find((digest) => digest.id === empty.id)?.name).toBe("May 27");
-	expect((await caller.digest.getById({ id: first.id })).name).toBe(
-		"May 26 · Quantum, Computing, Breakthrough, Chips, Solar, Energy, Storage, Advances",
-	);
-	expect((await caller.digest.getById({ id: empty.id })).name).toBe("May 27");
+	const topicsFor = (id: number) => listed.find((digest) => digest.id === id)?.topics;
+
+	// Subjects repeated across stories lead; adjacent names stay together; headline filler is dropped.
+	const legacyTopics = topicsFor(legacy.id)!;
+	expect(legacyTopics).toHaveLength(10);
+	expect(legacyTopics.slice(0, 5)).toEqual(["Nvidia", "Jensen Huang", "Trump", "Chinese", "AI"]);
+	for (const filler of ["Said", "Then", "He", "Says", "CEO", "Investigates"]) {
+		expect(legacyTopics).not.toContain(filler);
+	}
+	expect(topicsFor(assembled.id)).toEqual(["Jensen Huang", "Kraków shooting"]);
+	expect(topicsFor(empty.id)).toEqual([]);
+	expect((await caller.digest.getById({ id: legacy.id })).topics).toEqual(legacyTopics);
+	expect((await caller.digest.getById({ id: assembled.id })).topics).toEqual([
+		"Jensen Huang",
+		"Kraków shooting",
+	]);
 });
 test("lists only current user's profile digests and hides other users' digest details", async () => {
 	const run = await db
