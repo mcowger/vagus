@@ -322,11 +322,13 @@ export const DigestReader: React.FC = () => {
 												: "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300"
 										}`}
 									>
-										<div className="flex items-center justify-between gap-1">
-											<span className="text-xs font-mono font-bold text-indigo-600">
-												Digest #{d.id}
+										<div className="flex items-start justify-between gap-2">
+											<span className="min-w-0 break-words text-sm font-semibold text-indigo-700">
+												{d.name}
 											</span>
-											<span className="text-[10px] text-slate-400 font-mono">Run #{d.run_id}</span>
+											<span className="shrink-0 text-[10px] text-slate-400 font-mono">
+												Run #{d.run_id}
+											</span>
 										</div>
 										<div className="mt-1">
 											<span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100/80 text-indigo-800 border border-indigo-200/60 inline-block mb-1">
@@ -363,10 +365,10 @@ export const DigestReader: React.FC = () => {
 						<>
 							{/* Digest Metadata Banner */}
 							<div className="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-								<div>
+								<div className="min-w-0 flex-1">
 									<div className="flex items-center gap-2 flex-wrap">
-										<span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
-											Digest #{digest.id}
+										<span className="min-w-0 max-w-full break-words text-sm font-semibold text-white">
+											{digest.name}
 										</span>
 										<span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/20">
 											{digest.profile_name || "General News"}
@@ -375,9 +377,6 @@ export const DigestReader: React.FC = () => {
 											Pipeline Run #{digest.run_id}
 										</span>
 									</div>
-									<h2 className="text-xl font-bold tracking-tight mt-1.5">
-										Intelligence Synthesis Report
-									</h2>
 								</div>
 								<div className="text-xs text-slate-300 flex items-center gap-2 font-mono bg-white/10 px-3 py-1.5 rounded-lg self-start sm:self-auto">
 									<Calendar className="h-3.5 w-3.5" />
@@ -643,10 +642,10 @@ export const DigestReader: React.FC = () => {
 					<div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
 						{/* Modal Header */}
 						<div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-							<div className="flex items-center gap-2">
-								<Code className="h-5 w-5 text-indigo-600" />
-								<h3 className="font-bold text-slate-900 text-base">
-									Digest #{digest.id} - Raw JSON Export
+							<div className="flex min-w-0 flex-1 items-center gap-2">
+								<Code className="h-5 w-5 shrink-0 text-indigo-600" />
+								<h3 className="min-w-0 break-words font-bold text-slate-900 text-base">
+									{digest.name} - Raw JSON Export
 								</h3>
 							</div>
 							<button

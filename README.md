@@ -104,6 +104,7 @@ Vagus decouples global content processing from individual user profile evaluatio
 ## Digest reader
 
 - `/digests` requires sign-in and lists digests for the current user's saved profiles.
+- Digest names include their creation date and up to 10 keywords drawn from their story titles.
 - `/digests/:id` is available only to the owner of the digest's profile.
 - Signed-in users can use thumbs-up and thumbs-down controls to tailor their future digests.
 

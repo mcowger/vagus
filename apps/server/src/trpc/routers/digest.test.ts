@@ -34,6 +34,99 @@ function createCaller(userId?: string) {
 	});
 }
 
+test("names digests from their own cluster titles and date, including empty clusters", async () => {
+	const run = await db
+		.insertInto("run")
+		.values({ trigger: "manual", status: "complete", started_at: "2026-07-23T00:00:00.000Z" })
+		.returning("id")
+		.executeTakeFirstOrThrow();
+	const profile = await db
+		.insertInto("interest_profile")
+		.values({
+			user_id: "owner",
+			name: "Profile",
+			keywords: "[]",
+			topics: "[]",
+			entities: "[]",
+			include_rules: "[]",
+			exclude_rules: "[]",
+		})
+		.returning("id")
+		.executeTakeFirstOrThrow();
+	const makeDigest = (created_at: string) =>
+		db
+			.insertInto("digest")
+			.values({
+				run_id: run.id,
+				user_id: "owner",
+				profile_id: profile.id,
+				executive_summary: "Summary",
+				key_takeaways: "[]",
+				why_it_matters: "Context",
+				key_quotes: "[]",
+				created_at,
+			})
+			.returning("id")
+			.executeTakeFirstOrThrow();
+	const first = await makeDigest("2026-05-26T12:00:00.000Z");
+	const empty = await makeDigest("2026-05-27T12:00:00.000Z");
+	const source = await db
+		.insertInto("source")
+		.values({
+			type: "rss",
+			name: "Feed",
+			url: "https://example.com/rss",
+			enabled: 1,
+			owner_user_id: null,
+		})
+		.returning("id")
+		.executeTakeFirstOrThrow();
+	const article = await db
+		.insertInto("article")
+		.values({
+			identity_key: "article",
+			source_id: source.id,
+			title: "Article",
+			url: "https://example.com/article",
+		})
+		.returning("id")
+		.executeTakeFirstOrThrow();
+	const clusters = await db
+		.insertInto("cluster")
+		.values([
+			{ run_id: run.id, primary_article_id: article.id },
+			{ run_id: run.id, primary_article_id: article.id },
+		])
+		.returning("id")
+		.execute();
+	await db
+		.insertInto("digest_cluster")
+		.values([
+			{
+				digest_id: first.id,
+				cluster_id: clusters[0].id,
+				title: "The Quantum Computing Breakthrough and Quantum Chips",
+				summary: "",
+			},
+			{
+				digest_id: first.id,
+				cluster_id: clusters[1].id,
+				title: "Solar Energy Storage Advances",
+				summary: "",
+			},
+		])
+		.execute();
+	const caller = createCaller("owner");
+	const listed = await caller.digest.list();
+	expect(listed.find((digest) => digest.id === first.id)?.name).toBe(
+		"May 26 · Quantum, Computing, Breakthrough, Chips, Solar, Energy, Storage, Advances",
+	);
+	expect(listed.find((digest) => digest.id === empty.id)?.name).toBe("May 27");
+	expect((await caller.digest.getById({ id: first.id })).name).toBe(
+		"May 26 · Quantum, Computing, Breakthrough, Chips, Solar, Energy, Storage, Advances",
+	);
+	expect((await caller.digest.getById({ id: empty.id })).name).toBe("May 27");
+});
 test("lists only current user's profile digests and hides other users' digest details", async () => {
 	const run = await db
 		.insertInto("run")
