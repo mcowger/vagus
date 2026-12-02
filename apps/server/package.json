@@ -4,27 +4,27 @@
 	"private": true,
 	"type": "module",
 	"dependencies": {
-		"@better-auth/api-key": "^1.7.3",
-		"@earendil-works/pi-ai": "^0.87.1",
+		"@better-auth/api-key": "^1.7.29",
+		"@earendil-works/pi-ai": "^1.7.0",
 		"@hono/trpc-server": "^0.4.2",
 		"@mozilla/readability": "^0.6.0",
 		"@sinclair/typebox": "^0.34.52",
-		"@trpc/server": "^11.18.0",
+		"@trpc/server": "^11.35.2",
 		"@typesafe-ai/sdk": "0.7.0",
-		"better-auth": "^1.7.3",
+		"better-auth": "^1.7.29",
 		"bun-plugin-tailwind": "^0.1.2",
-		"hono": "^4.13.5",
-		"kysely": "^0.28.17",
+		"hono": "^4.13.23",
+		"kysely": "^0.29.9",
 		"kysely-bun-sqlite": "^0.4.0",
-		"linkedom": "^0.18.13",
+		"linkedom": "^0.18.15",
 		"plainjob": "^0.0.14",
 		"pushover-sdk": "^0.4.1",
 		"rss-parser": "^3.13.0",
-		"zod": "^4.4.3"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.3",
+		"@types/bun": "^1.4.5",
 		"@types/mozilla__readability": "^0.4.2",
-		"bun-types": "1.4.4"
+		"bun-types": "1.4.5"
 	}
 }
